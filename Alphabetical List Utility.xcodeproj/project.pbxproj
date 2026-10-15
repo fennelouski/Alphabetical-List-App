@@ -733,6 +733,8 @@
 		27A8C2521B4AD62800E5A3D9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = EJLR2RPSV2;
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++0x";
 				CLANG_CXX_LIBRARY = "libc++";
@@ -815,6 +817,7 @@
 		27A8C2551B4AD62800E5A3D9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "Alphabetical List Utility/Alphabetical List Utility.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -891,6 +894,8 @@
 		27A8C2581B4AD62800E5A3D9 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = EJLR2RPSV2;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				INFOPLIST_FILE = "Alphabetical List UtilityTests/Info.plist";
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
