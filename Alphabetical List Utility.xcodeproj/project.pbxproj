@@ -81,6 +81,7 @@
 		A11CA0E02E2F00060000C0DE /* ALUIconEditorViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CA0E12E2F00070000C0DE /* ALUIconEditorViewController.swift */; };
 		A11CA0D22E2F00060000C0DE /* ALUExternalDisplayController.m in Sources */ = {isa = PBXBuildFile; fileRef = A11CA0D42E2F00080000C0DE /* ALUExternalDisplayController.m */; };
 		A02609270000000000000092 /* ALULibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02609270000000000000091; };
+		A26D12070000000000000002 /* LegacyNotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A26D12070000000000000001; };
 		A38FFA699E434FC29A4CC5CF /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 60B72CDD6C764181A8C164E6 /* PrivacyInfo.xcprivacy */; };
 		A02610080000000000000002 /* ALUNoteDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02610080000000000000001; };
 		A02610080000000000000102 /* ALUPlaceReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A02610080000000000000101; };
@@ -233,6 +234,7 @@
 		A11CA0D32E2F00070000C0DE /* ALUExternalDisplayController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ALUExternalDisplayController.h; sourceTree = "<group>"; };
 		A11CA0D42E2F00080000C0DE /* ALUExternalDisplayController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = ALUExternalDisplayController.m; sourceTree = "<group>"; };
 		A02609270000000000000091 /* ALULibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Alphabetical List Utility/ALULibraryView.swift"; sourceTree = SOURCE_ROOT; };
+		A26D12070000000000000001 /* LegacyNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Migration/LegacyNotes/Sources/LegacyNotes/LegacyNotes.swift; sourceTree = SOURCE_ROOT; };
 		60B72CDD6C764181A8C164E6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "Alphabetical List Utility/PrivacyInfo.xcprivacy"; sourceTree = SOURCE_ROOT; };
 		A02610080000000000000001 /* ALUNoteDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Alphabetical List Utility/ALUNoteDetails.swift"; sourceTree = SOURCE_ROOT; };
 		A02610080000000000000101 /* ALUPlaceReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Alphabetical List Utility/ALUPlaceReminders.swift"; sourceTree = SOURCE_ROOT; };
@@ -301,6 +303,7 @@
 				A02610080000000000000301 /* ALUPlaceDiscovery.swift */,
 				A02610080000000000000101 /* ALUPlaceReminders.swift */,
 				A02610080000000000000001 /* ALUNoteDetails.swift */,
+				A26D12070000000000000001 /* LegacyNotes.swift */,
 				803127941B77E80400033031 /* View Controllers */,
 				803127951B77E81900033031 /* Views */,
 				803127961B77E82300033031 /* Data */,
@@ -657,6 +660,7 @@
 				A02610080000000000000302 /* ALUPlaceDiscovery.swift in Sources */,
 				A02610080000000000000102 /* ALUPlaceReminders.swift in Sources */,
 				A02610080000000000000002 /* ALUNoteDetails.swift in Sources */,
+				A26D12070000000000000002 /* LegacyNotes.swift in Sources */,
 				27E6D82C1B5D9ED000D7CC19 /* UIActivityIndicatorView+AFNetworking.m in Sources */,
 				27E6D8311B5D9ED000D7CC19 /* UIRefreshControl+AFNetworking.m in Sources */,
 				27E6D82E1B5D9ED000D7CC19 /* UIButton+AFNetworking.m in Sources */,

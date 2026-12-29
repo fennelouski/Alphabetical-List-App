@@ -38,6 +38,9 @@ private struct NotesLibraryView: View {
     @State private var deletion: LibraryNote?
     @State private var destination: NoteDestination?
     @State private var duplicate = false
+#if DEBUG
+    @State private var migrationPreviewPresented = false
+#endif
 
     private var filtered: [LibraryNote] {
         notes.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) || $0.text.localizedCaseInsensitiveContains(query) }
@@ -94,6 +97,20 @@ private struct NotesLibraryView: View {
                     Button("New note", systemImage: "square.and.pencil") { newTitle = ""; adding = true }.keyboardShortcut("n")
                 }
             }
+#if DEBUG
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Menu {
+                        Button("Preview legacy migration", systemImage: "doc.badge.clock") {
+                            migrationPreviewPresented = true
+                        }
+                    } label: {
+                        Label("Development tools", systemImage: "ellipsis.circle")
+                    }
+                }
+            }
+            .sheet(isPresented: $migrationPreviewPresented) { LegacyMigrationPreviewScreen() }
+#endif
             .alert("New note", isPresented: $adding) {
                 TextField("Title", text: $newTitle)
                 Button("Create") {
@@ -160,3 +177,78 @@ private struct NoteEditorBridge: UIViewControllerRepresentable {
         init(save: @escaping (UIViewController) -> Void) { self.save = save }
     }
 }
+
+
+#if DEBUG
+/// The developer preview is deliberately synthetic. It has no read access to
+/// personal notes and no write access to the default store or iCloud.
+private struct LegacyMigrationPreviewScreen: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var result: MigrationPreview?
+    @State private var verification: String?
+
+    private static let sample = LegacySnapshot(
+        preferences: [
+            LegacyImporter.indexKey: ["Café plan ☕️", "Shopping", "Empty note"]
+                .joined(separator: LegacyImporter.separator),
+            "Café plan ☕️": "Écrire une note.\n日本語はそのまま。",
+            "Shopping": "Apples\nMilk",
+            "Empty note": "",
+            "ShoppinglistModeEnabled": true
+        ],
+        documents: ["Shopping": Data("Apples\nOat milk".utf8)]
+    )
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("This test uses sample notes. It does not read or modify your notes.")
+                    Button("Preview sample notes") { result = LegacyImporter.preview(Self.sample); verification = nil }
+                }
+                if let result {
+                    Section("Recovered sample notes") {
+                        ForEach(result.notes, id: \.id) { note in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(note.title).font(.headline)
+                                if let sampleText = note.blocks.first?.text, !sampleText.isEmpty {
+                                    Text(sampleText).foregroundStyle(.secondary)
+                                } else {
+                                    Text("Empty note").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    Section("Verification") {
+                        Text("\(result.issues.count) item(s) to review. Where two copies differ, both are kept.")
+                        Button("Test export and readback") { verify(result) }
+                        if let verification { Text(verification) }
+                    }
+                }
+            }
+            .navigationTitle("Migration preview")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func verify(_ result: MigrationPreview) {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("a2z-demo-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        do {
+            var archive = NotesArchive()
+            let initial = archive.addNew(result)
+            let repeated = archive.addNew(result)
+            try archive.writeNew(to: path)
+            guard try NotesArchive.read(from: path) == archive, repeated == 0 else {
+                verification = "The exported sample did not match."
+                return
+            }
+            verification = "\(initial) sample notes restored, including both copies of the conflicting note. No duplicates on retry."
+        } catch {
+            verification = "The sample could not be exported. No original notes were changed."
+        }
+    }
+}
+#endif
