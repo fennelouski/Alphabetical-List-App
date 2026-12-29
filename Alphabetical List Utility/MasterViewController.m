@@ -366,16 +366,23 @@ static CGFloat const expandedCardTopInset = 20.0f;
 	if (!self.objects) {
 	    self.objects = [[ALUDataManager sharedDataManager] lists];
 	}
-	[[ALUDataManager sharedDataManager] addList:[[NSDate date] description]];
-	NSIndexPath *indexPath = [NSIndexPath indexPathForRow:0 inSection:0];
-	[self.tableView insertRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
+	[self insertNewList:[[NSDate date] description]];
 }
 
 - (void)insertNewList:(NSString *)listTitle {
 	if (!self.objects) {
 		self.objects = [[ALUDataManager sharedDataManager] lists];
 	}
-	[[ALUDataManager sharedDataManager] addList:listTitle];
+	if ([[ALUDataManager sharedDataManager] addList:listTitle]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            UIAlertController *warning = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"This title is unavailable", nil)
+                message:NSLocalizedString(@"Choose a different title to protect existing notes and settings.", nil)
+                preferredStyle:UIAlertControllerStyleAlert];
+            [warning addAction:[UIAlertAction actionWithTitle:NSLocalizedString(@"OK", nil) style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:warning animated:YES completion:nil];
+        });
+        return;
+    }
 	[self reloadList];
 }
 

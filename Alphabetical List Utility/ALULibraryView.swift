@@ -1,10 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @objc(ALULibraryBuilder)
 public final class ALULibraryBuilder: NSObject {
-    @objc(makeControllerWithNotes:create:delete:editor:save:cards:)
-    public static func makeController(notes: @escaping () -> [[String: Any]], create: @escaping (String) -> Bool, delete: @escaping (String) -> Void, editor: @escaping (String) -> UIViewController, save: @escaping (UIViewController) -> Void, cards: @escaping () -> UIViewController) -> UIViewController {
-        UIHostingController(rootView: NotesLibraryView(load: notes, create: create, delete: delete, editor: editor, save: save, cards: cards))
+    @objc(makeControllerWithNotes:create:delete:editor:save:cards:storageWarning:)
+    public static func makeController(notes: @escaping () -> [[String: Any]], create: @escaping (String) -> Bool, delete: @escaping (String) -> Void, editor: @escaping (String) -> UIViewController, save: @escaping (UIViewController) -> Void, cards: @escaping () -> UIViewController, storageWarning: String?) -> UIViewController {
+        UIHostingController(rootView: NotesLibraryView(load: notes, create: create, delete: delete, editor: editor, save: save, cards: cards, storageWarning: storageWarning))
     }
 }
 
@@ -31,13 +32,19 @@ private struct NotesLibraryView: View {
     let editor: (String) -> UIViewController
     let save: (UIViewController) -> Void
     let cards: () -> UIViewController
+    let storageWarning: String?
     @State private var notes: [LibraryNote] = []
     @State private var query = ""
     @State private var newTitle = ""
     @State private var adding = false
     @State private var deletion: LibraryNote?
     @State private var destination: NoteDestination?
-    @State private var duplicate = false
+    @State private var titleRejected = false
+    @State private var confirmBackup = false
+    @State private var preparingBackup = false
+    @State private var backupDocument: LegacyPreferencesRecoveryDocument?
+    @State private var exportingBackup = false
+    @State private var backupFailed = false
 #if DEBUG
     @State private var migrationPreviewPresented = false
 #endif
@@ -48,15 +55,35 @@ private struct NotesLibraryView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("A little order for your thoughts.").font(.title2.bold())
-                        Text("\(notes.count) notes, always in alphabetical order.").foregroundStyle(.secondary)
-                    }.padding(.vertical, 10)
+                if let storageWarning {
+                    Section {
+                        Label("Note recovery needed", systemImage: "externaldrive.badge.exclamationmark")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(storageWarning).foregroundStyle(.secondary)
+                        Button { confirmBackup = true } label: {
+                            Label("Export recovery copy", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(preparingBackup)
+                        if preparingBackup { ProgressView() }
+                    }
+                }
+                if storageWarning == nil {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("A little order for your thoughts.").font(.title2.bold())
+                            Text("\(notes.count) notes, always in alphabetical order.").foregroundStyle(.secondary)
+                        }.padding(.vertical, 10)
+                    }
                 }
                 Section("Your notes") {
                     if filtered.isEmpty {
-                        Text(query.isEmpty ? "Create a note to get started." : "No notes match your search.").foregroundStyle(.secondary)
+                        if storageWarning == nil {
+                            Text(query.isEmpty ? LocalizedStringKey("Create a note to get started.") : LocalizedStringKey("No notes match your search.")).foregroundStyle(.secondary)
+                        } else {
+                            Text("Your original library has not been changed.").foregroundStyle(.secondary)
+                        }
                     }
                     ForEach(filtered) { note in
                         Button { destination = NoteDestination(id: note.id, controller: editor(note.title)) } label: {
@@ -69,7 +96,9 @@ private struct NotesLibraryView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(note.styledTitle).font(.headline)
-                                    Text(note.text.isEmpty ? "Empty note" : note.text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                                    Group {
+                                        if note.text.isEmpty { Text("Empty note") } else { Text(verbatim: note.text) }
+                                    }.font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
                                     if !note.summary.isEmpty { Text(note.summary).font(.caption).foregroundStyle(.secondary) }
                                 }
                                 Spacer(minLength: 0)
@@ -89,21 +118,24 @@ private struct NotesLibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
-                        Button("Card library", systemImage: "rectangle.stack") { destination = NoteDestination(id: "card-library", controller: cards()) }
-                        Button("Nearby reminders", systemImage: "location") { destination = NoteDestination(id: "nearby", controller: ALUNoteAttachmentsBuilder.makeNearbyController()) }
+                        Button { destination = NoteDestination(id: "card-library", controller: cards()) } label: { Label("Card library", systemImage: "rectangle.stack") }
+                        Button { destination = NoteDestination(id: "nearby", controller: ALUNoteAttachmentsBuilder.makeNearbyController()) } label: { Label("Nearby reminders", systemImage: "location") }
+                        Button { confirmBackup = true } label: { Label("Export local note data", systemImage: "square.and.arrow.up") }
+                            .disabled(preparingBackup)
                     } label: { Label("Library options", systemImage: "line.3.horizontal.circle") }
+                    .disabled(storageWarning != nil)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("New note", systemImage: "square.and.pencil") { newTitle = ""; adding = true }.keyboardShortcut("n")
+                    Button { newTitle = ""; adding = true } label: { Label("New note", systemImage: "square.and.pencil") }
+                        .keyboardShortcut("n")
+                        .disabled(storageWarning != nil)
                 }
             }
 #if DEBUG
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button("Preview legacy migration", systemImage: "doc.badge.clock") {
-                            migrationPreviewPresented = true
-                        }
+                        Button { migrationPreviewPresented = true } label: { Label("Preview legacy migration", systemImage: "doc.badge.clock") }
                     } label: {
                         Label("Development tools", systemImage: "ellipsis.circle")
                     }
@@ -116,12 +148,38 @@ private struct NotesLibraryView: View {
                 Button("Create") {
                     let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !title.isEmpty else { return }
-                    if create(title) { reload(); destination = NoteDestination(id: title, controller: editor(title)) }
-                    else { duplicate = true }
+                    if create(title) {
+                        reload()
+                        if let note = notes.first(where: { $0.title == title }) {
+                            destination = NoteDestination(id: note.id, controller: editor(note.title))
+                        }
+                    } else { titleRejected = true }
                 }.disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
             }
-            .alert("A note with that title already exists", isPresented: $duplicate) { Button("OK", role: .cancel) {} }
+            .alert("This title is unavailable", isPresented: $titleRejected) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Choose a different title to protect existing notes and settings.")
+            }
+            .confirmationDialog("Export local note data?", isPresented: $confirmBackup, titleVisibility: .visible) {
+                Button("Choose where to save") { prepareRecoveryCopy() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This copy includes the app's local notes, rich text and preferences, including saved reminder locations. Separate attachments and iCloud files are not included. You choose where the copy is saved.")
+            }
+            .fileExporter(isPresented: $exportingBackup, document: backupDocument, contentType: .propertyList,
+                          defaultFilename: "AtoZ-local-note-recovery") { result in
+                backupDocument = nil
+                if case .failure(let error) = result, (error as NSError).code != NSUserCancelledError {
+                    backupFailed = true
+                }
+            }
+            .alert("Recovery copy could not be saved", isPresented: $backupFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("No original notes or settings were changed.")
+            }
             .confirmationDialog("Delete this note?", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }), titleVisibility: .visible) {
                 Button("Delete note", role: .destructive) { if let deletion { delete(deletion.title); reload() }; deletion = nil }
             }
@@ -138,13 +196,36 @@ private struct NotesLibraryView: View {
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ALUNoteIconDidLoadNotification"))) { _ in reload() }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("ALUOpenNote"))) { notification in
                 reload()
-                if let note = notes.first(where: { $0.id == notification.userInfo?["id"] as? String || $0.title == notification.userInfo?["title"] as? String }) {
+                let stableID = notification.userInfo?["id"] as? String
+                let legacyTitle = notification.userInfo?["title"] as? String
+                if let note = notes.first(where: { candidate in
+                    if let stableID, !stableID.isEmpty { return candidate.id == stableID }
+                    return candidate.title == legacyTitle
+                }) {
                     if let destination { save(destination.controller) }
                     destination = NoteDestination(id: note.id, controller: editor(note.title))
                 }
             }
         }.tint(.indigo)
     }
+    private func prepareRecoveryCopy() {
+        guard !preparingBackup else { return }
+        preparingBackup = true
+        // Explicit user action only. Read the app's persistent domain (not
+        // dictionaryRepresentation, which includes other preference domains).
+        Task { @MainActor in
+            let data = await Task.detached(priority: .userInitiated) { () -> Data? in
+                guard let bundleID = Bundle.main.bundleIdentifier,
+                      let domain = UserDefaults.standard.persistentDomain(forName: bundleID) else { return nil }
+                return try? LegacyPreferencesBackup.encode(domain: domain, bundleIdentifier: bundleID)
+            }.value
+            preparingBackup = false
+            guard let data else { backupFailed = true; return }
+            backupDocument = LegacyPreferencesRecoveryDocument(data: data)
+            exportingBackup = true
+        }
+    }
+
     private func reload() {
         notes = load().compactMap { item in
             guard let title = item["title"] as? String else { return nil }
@@ -162,6 +243,21 @@ private struct NotesLibraryView: View {
                 icon: item["icon"] as? UIImage, styleColor: (item["styleColor"] as? UIColor).map { Color(uiColor: $0) },
                 styleIntensity: item["styleIntensity"] as? Double ?? 0)
         }
+    }
+}
+
+private struct LegacyPreferencesRecoveryDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.propertyList] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
 

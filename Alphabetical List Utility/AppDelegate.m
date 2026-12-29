@@ -80,9 +80,9 @@
         }
     } cards:^UIViewController * {
         return splitViewController;
-    }];
+    } storageWarning:[[ALUDataManager sharedDataManager] storageWarning]];
 
-    [[ALUPlaceReminders shared] startWithNotes:^NSArray<NSDictionary<NSString *, NSString *> *> * {
+    if (![[ALUDataManager sharedDataManager] storageWarning]) [[ALUPlaceReminders shared] startWithNotes:^NSArray<NSDictionary<NSString *, NSString *> *> * {
         ALUDataManager *data = [ALUDataManager sharedDataManager];
         NSMutableArray *notes = [NSMutableArray array];
         for (NSString *title in data.lists) [notes addObject:@{@"title": title, @"text": [data listWithTitle:title] ?: @""}];
@@ -116,7 +116,7 @@
 }
 
 - (void)applicationDidBecomeActive:(UIApplication *)application {
-    [[ALUPlaceReminders shared] resume];
+    if (![[ALUDataManager sharedDataManager] storageWarning]) [[ALUPlaceReminders shared] resume];
 }
 
 - (void)applicationWillTerminate:(UIApplication *)application {
@@ -193,7 +193,7 @@ didReceiveNotificationResponse:(UNNotificationResponse *)response
 }
 
 - (void)handleRegionEvent:(CLRegion *)region {
-    [[ALUPlaceReminders shared] handleRegionWithIdentifier:region.identifier];
+    if (![[ALUDataManager sharedDataManager] storageWarning]) [[ALUPlaceReminders shared] handleRegionWithIdentifier:region.identifier];
 }
 
 @end

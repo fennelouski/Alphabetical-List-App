@@ -27,6 +27,8 @@
 - (BOOL)renameList:(NSString *)title toTitle:(NSString *)newTitle;
 
 - (NSArray *)lists;
+// Non-nil means the old index is ambiguous; preserve it without editing.
+- (NSString *)storageWarning;
 
 - (NSString *)listWithTitle:(NSString *)listTitle;
 

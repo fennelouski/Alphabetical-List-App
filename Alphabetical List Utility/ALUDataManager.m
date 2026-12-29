@@ -8,14 +8,13 @@
 
 #import "ALUDataManager.h"
 #import "ALUServicePrivacy.h"
+#import "ALULegacyStoragePolicy.h"
 #import "NKFColor+Universities.h"
 #import "NKFColor+Companies.h"
 #import <UserNotifications/UserNotifications.h>
 // Generated interface for ALUImageGenerator.swift (Image Playground is Swift-only).
 #import "Alphabetical_List_Utility-Swift.h"
 
-static NSString * const separator = @"%&&^AB)*971";
-static NSString * const masterListKey = @"M@$teR I1$7 K3yY";
 static NSString * const userLocationLatitudeKey = @"userLocationLatitudeK£y";
 static NSString * const userLocationLongitudeKey = @"userLocationLongitudeK£y";
 static NSString * const previousErrorsKey = @"PreviousErros K£y";
@@ -52,6 +51,7 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 	NSMutableArray *_playgroundQueue;
 	NSMutableSet *_playgroundAttempted;
 	BOOL _playgroundGenerating;
+	BOOL _legacyIndexWritable;
 }
 
 + (instancetype)sharedDataManager {
@@ -70,8 +70,11 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 	
 	if (self) {
 		NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-		NSString *stringOfListTitles = [defaults objectForKey:masterListKey];
-		NSArray *listTitles = [stringOfListTitles componentsSeparatedByString:separator];
+		BOOL malformedIndex = NO;
+		NSArray *listTitles = ALULegacyReadTitles([defaults objectForKey:ALULegacyIndexKey], &malformedIndex);
+		_legacyIndexWritable = !malformedIndex && ALULegacyCanOpenWritableIndex(listTitles, ^id(NSString *key) {
+			return [defaults objectForKey:key];
+		});
 		_companyLogos = [[NSMutableDictionary alloc] init];
 		_listModes = [[NSMutableDictionary alloc] init];
 		_showListImages = [[NSMutableDictionary alloc] init];
@@ -81,41 +84,34 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
         _geolocationExists = [[NSMutableDictionary alloc] init];
 		// Load the user's saved choice; the Wallet-style card list is the default until
 		// they explicitly switch to the plain list.
-		if ([[NSUserDefaults standardUserDefaults] objectForKey:useCardViewKey] == nil) {
+		if (!_legacyIndexWritable || [[NSUserDefaults standardUserDefaults] objectForKey:useCardViewKey] == nil) {
 			_useCardView = YES;
 		} else {
 			_useCardView = [[NSUserDefaults standardUserDefaults] boolForKey:useCardViewKey];
 		}
 		_shouldShowStatusBar = YES;
         
+		// Loading must not remove the ordinary trailing delimiter as if it were a
+		// note. Do not repair keys or manufacture tutorial notes if an old index
+		// is ambiguous: that could overwrite the bytes needed for recovery.
 		_lists = [[NSMutableArray alloc] initWithArray:listTitles];
-//		[_lists addObjectsFromArray:@[@"Gold Ideas", @"Groceries", @"Home Improvement", @"Office Supplies", @"Operas", @"Questions for my Dr.", @"Recipe - Coconut Shrimp", @"Recipe - Lemon Bars", @"Target Practice", @"Things to pack for Cambridge", @"Things to talk to Indigo about", @"Chocolates", @"Welcome!", @"Chores", @"Errands", @"Happy Hours", @"Meeting Notes - 7/11"]];
-
-		for (int i = 0; i < _lists.count; ) {
-			NSString *listTitle = [_lists objectAtIndex:i];
-			if (listTitle.length == 0) {
-				[self removeList:listTitle];
-			} else {
-				i++;
-			}
-		}
-		
 		_dictionaryOfLists = [[NSMutableDictionary alloc] init];
-		
-		for (NSString *listTitle in _lists) {
-			NSString *list = [defaults objectForKey:listTitle];
-			if (list) {
-				[_dictionaryOfLists setObject:list forKey:listTitle];
+		if (_legacyIndexWritable) {
+			for (NSString *listTitle in _lists) {
+				id list = [defaults objectForKey:listTitle];
+				if ([list isKindOfClass:NSString.class]) {
+					_dictionaryOfLists[listTitle] = list;
+				}
 			}
+			[self addDefaultList];
+			for (NSString *title in _lists) {
+				// Preserve a rich-only original; do not record a false empty edit.
+				NSString *body = [self listWithTitle:title];
+				if (body != nil) [[ALUNoteDetailsStore shared] noteSaved:title text:body];
+			}
+			[self addDailyBibleLinksIfNeeded];
+			[self checkIfIcloudIsAvailable];
 		}
-		
-		[self addDefaultList];
-		for (NSString *title in _lists) {
-			[[ALUNoteDetailsStore shared] noteSaved:title text:[self listWithTitle:title] ?: @""];
-		}
-		
-		[self addDailyBibleLinksIfNeeded];
-        [self checkIfIcloudIsAvailable];
 	}
 	
 	return self;
@@ -126,9 +122,9 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
         _locationManager = [[CLLocationManager alloc] init];
         _locationManager.delegate = self;
 
-		NSSet *monitoredRegions = [NSSet setWithSet:_locationManager.monitoredRegions];
+		NSSet *monitoredRegions = _legacyIndexWritable ? [NSSet setWithSet:_locationManager.monitoredRegions] : [NSSet set];
 		for (CLRegion *region in monitoredRegions) {
-			if (![region.identifier hasPrefix:@"AtoZNearby:"] && ![self listWithTitle:region.identifier]) {
+			if (![region.identifier hasPrefix:@"AtoZNearby:"] && ![_lists containsObject:region.identifier]) {
 				[_locationManager stopMonitoringForRegion:region];
 				DLog(@"List is no longer recognized");
 			}
@@ -152,6 +148,7 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 
 
 - (void)addDefaultList {
+	if (!_legacyIndexWritable) return;
 	if (_lists.count == 0 && _dictionaryOfLists.count == 0) {
 		NSString *deviceType = [UIDevice currentDevice].model;
 		DLog(@"deviceType: %@", deviceType);
@@ -181,6 +178,9 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 		for (NSArray *pair in @[@[useTitle, useNote], @[settingsTitle, settingsNote], @[wandTitle, wandNote], @[deleteTitle, deleteNote]]) {
 			NSString *title = pair[0];
 			NSString *note = pair[1];
+			// A missing index can leave old copies in preferences. Never overwrite
+			// any of those while seeding starter notes.
+			if (![self canCreateListWithTitle:title]) continue;
 			[_lists addObject:title];
 			[self saveList:note withTitle:title];
 		}
@@ -189,34 +189,47 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 	}
 }
 
+- (NSString *)storageWarning {
+    if (_legacyIndexWritable) return nil;
+    return NSLocalizedString(@"Older note data needs recovery before editing. The original notes, settings and attachments are preserved.", nil);
+}
+
+- (BOOL)canCreateListWithTitle:(NSString *)title {
+    if (!_legacyIndexWritable) return NO;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    return ALULegacyCanCreateTitle(title, _lists, ^id(NSString *key) {
+        return [defaults objectForKey:key];
+    });
+}
+
+// Preserve the historical return convention (YES = not created).
 - (BOOL)addList:(NSString *)listTitle {
-    NSString *cleanedTitle = [listTitle stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    
-	if (![_lists containsObject:cleanedTitle]) {
-		[[ALUNoteDetailsStore shared] noteCreated:cleanedTitle];
-		[_lists addObject:cleanedTitle];
-		[self saveList:@"" withTitle:cleanedTitle];
-		[self updateListsInStorage];
-		[self addDailyBibleLinksIfNeeded];
-		return NO;
-	} else {
-		DLog(@"All List titles: %@", _lists);
-	}
-	
-	return YES;
+    NSString *cleanedTitle = ALUCleanListTitle(listTitle);
+    if (![self canCreateListWithTitle:cleanedTitle]) return YES;
+    [[ALUNoteDetailsStore shared] noteCreated:cleanedTitle];
+    [_lists addObject:cleanedTitle];
+    [self saveList:@"" withTitle:cleanedTitle];
+    [self updateListsInStorage];
+    [self addDailyBibleLinksIfNeeded];
+    return NO;
 }
 
 - (void)removeList:(NSString *)listTitle {
-	if (![_lists containsObject:listTitle]) {
-		DLog(@"List does NOT exist...cannot remove");
-	}
-	
+	if (!_legacyIndexWritable || ![_lists containsObject:listTitle]) return;
+
+	[self removeReminderForListTitle:listTitle];
 	[_lists removeObject:listTitle];
 	[_dictionaryOfLists removeObjectForKey:listTitle];
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	[defaults removeObjectForKey:listTitle];
 	[self removeRichTextForListTitle:listTitle];
-	[self removeReminderForListTitle:listTitle];
+	// Explicit deletion, now with non-overlapping slots proven at startup.
+	for (NSString *suffix in ALULegacyNotePreferenceSuffixes()) {
+		[defaults removeObjectForKey:[listTitle stringByAppendingString:suffix]];
+	}
+	[_listModes removeObjectForKey:listTitle];
+	[_showListImages removeObjectForKey:listTitle];
+	[_useWebIcon removeObjectForKey:listTitle];
 	[[ALUNoteDetailsStore shared] removeNote:listTitle];
 	[self updateListsInStorage];
 	DLog(@"All List titles:\t%@", _lists);
@@ -234,8 +247,10 @@ static NSString * const adjustedFontSizeKey = @"This is my font size Key for cha
 		return;
 	}
     
-    NSString *cleanedTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-	
+    NSString *cleanedTitle = ALUCleanListTitle(title);
+    // Closed/deleted editor callbacks must not resurrect a raw preference.
+    if (!_legacyIndexWritable || ![_lists containsObject:cleanedTitle]) return;
+
 	[_dictionaryOfLists setObject:list forKey:cleanedTitle];
 	
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -248,9 +263,10 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (BOOL)renameList:(NSString *)title toTitle:(NSString *)newTitle {
-    NSString *cleaned = [newTitle stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    NSString *cleaned = ALUCleanListTitle(newTitle);
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return NO;
     if ([title isEqualToString:cleaned]) return YES;
-    if (!cleaned.length || ![_lists containsObject:title] || [_lists containsObject:cleaned]) return NO;
+    if (![self canCreateListWithTitle:cleaned]) return NO;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSAttributedString *body = [self attributedListWithTitle:title];
     NSData *richText = [defaults dataForKey:ALURichTextKeyForTitle(title)];
@@ -283,11 +299,12 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 // build — or one whose RTF fails to decode — still opens correctly.
 
 - (void)saveAttributedList:(NSAttributedString *)attributedList withTitle:(NSString *)title {
-	if (!attributedList || title.length == 0) {
+	if (!_legacyIndexWritable || !attributedList || title.length == 0) {
 		return;
 	}
 
-	NSString *cleanedTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+	NSString *cleanedTitle = ALUCleanListTitle(title);
+	if (![_lists containsObject:cleanedTitle]) return;
 
 	// Always mirror the plain text first, so a failure below can never lose the note's content.
 	[self saveList:attributedList.string withTitle:cleanedTitle];
@@ -302,18 +319,19 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 	if (richTextData && !error) {
 		[defaults setObject:richTextData forKey:ALURichTextKeyForTitle(cleanedTitle)];
 	} else {
-		// Don't leave stale formatting behind that no longer matches the text.
+		// Keep the last recoverable rich copy on an encoding failure. The
+		// reader already refuses stale runs if the exact plain text differs.
 		DLog(@"Could not encode rich text for \"%@\": %@", cleanedTitle, error);
-		[defaults removeObjectForKey:ALURichTextKeyForTitle(cleanedTitle)];
 	}
 }
 
 - (NSAttributedString *)attributedListWithTitle:(NSString *)title {
-	if (title.length == 0) {
+	if (!_legacyIndexWritable || title.length == 0) {
 		return nil;
 	}
 
-	NSString *cleanedTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+	NSString *cleanedTitle = ALUCleanListTitle(title);
+	if (![_lists containsObject:cleanedTitle]) return nil;
 	NSData *richTextData = [[NSUserDefaults standardUserDefaults] dataForKey:ALURichTextKeyForTitle(cleanedTitle)];
 
 	if (richTextData) {
@@ -344,29 +362,24 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (void)removeRichTextForListTitle:(NSString *)title {
-	if (title.length == 0) {
-		return;
-	}
-	NSString *cleanedTitle = [title stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+	if (!_legacyIndexWritable || title.length == 0) return;
+	NSString *cleanedTitle = ALUCleanListTitle(title);
 	[[NSUserDefaults standardUserDefaults] removeObjectForKey:ALURichTextKeyForTitle(cleanedTitle)];
 }
 
 - (void)updateListsInStorage {
-	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-	NSMutableString *stringOfListTitles = [[NSMutableString alloc] initWithString:@""];
-	NSArray *sortedList = [_lists sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
-	for (NSString *listTitle in sortedList) {
-		[stringOfListTitles appendFormat:@"%@%@", listTitle, separator];
-	}
-	
-	[defaults setObject:stringOfListTitles forKey:masterListKey];
+    if (!_legacyIndexWritable) return;
+    NSArray *sortedList = [_lists sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    [NSUserDefaults.standardUserDefaults setObject:ALULegacyEncodeTitles(sortedList) forKey:ALULegacyIndexKey];
 }
 
 - (NSArray *)lists {
-	return [_lists sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    if (!_legacyIndexWritable) return @[];
+    return [_lists sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
 }
 
 - (NSString *)listWithTitle:(NSString *)listTitle {
+	if (!_legacyIndexWritable || !listTitle.length) return nil;
 	NSString *list = [_dictionaryOfLists objectForKey:listTitle];
 	if (list) {
 //		NSArray *listByComponents = [list componentsSeparatedByString:separator];
@@ -651,6 +664,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 // Same per-title NSUserDefaults pattern as list mode / show image below.
 
 - (void)setCardStyle:(NSString *)style forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
 	if (title.length == 0) {
 		return;
 	}
@@ -665,6 +679,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (void)setCardStyleListIntensity:(CGFloat)intensity forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
 	if (title.length == 0) {
 		return;
 	}
@@ -677,6 +692,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (void)setCardStyleEditorIntensity:(CGFloat)intensity forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
 	if (title.length == 0) {
 		return;
 	}
@@ -691,6 +707,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 #pragma mark - List Mode
 
 - (void)setListMode:(BOOL)listMode forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
 	if ([_lists containsObject:title]) {
 		NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 		[defaults setBool:listMode forKey:[NSString stringWithFormat:@"%@listModeEnabled", title]];
@@ -718,6 +735,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (void)setAlphabetize:(BOOL)listMode forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
     if ([_lists containsObject:title]) {
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         [defaults setBool:listMode forKey:[NSString stringWithFormat:@"%@alphabetizeEnabled", title]];
@@ -735,6 +753,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 // This is actually backwards in storage. A NO in storage results in a YES when pulled out so the default value is interpreted as YES
 
 - (void)setShowImage:(BOOL)showImage forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
 	if ([_lists containsObject:title]) {
 		NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 		[defaults setBool:!showImage forKey:[NSString stringWithFormat:@"%@showImageInList", title]];
@@ -766,6 +785,7 @@ static NSString *ALURichTextKeyForTitle(NSString *title) {
 }
 
 - (void)setUseWebIcon:(BOOL)useWebIcon forListTitle:(NSString *)title {
+    if (!_legacyIndexWritable || ![_lists containsObject:title]) return;
     if ([_lists containsObject:title]) {
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         [defaults setBool:!useWebIcon forKey:[NSString stringWithFormat:@"%@useWebIcon", title]];
@@ -964,6 +984,7 @@ NSString * const ALUNoteIconDidLoadNotification = @"ALUNoteIconDidLoadNotificati
 #pragma mark - Geolocation Reminders
 
 - (void)setCoordinate:(CLLocationCoordinate2D)coordinate radius:(double)radiusInMeters forListTitle:(NSString *)listTitle {
+    if (!_legacyIndexWritable || ![_lists containsObject:listTitle]) return;
     NSString *formattedListTitle = listTitle;
     
     ALUPointAnnotation *annotation = [_geolocationReminders objectForKey:formattedListTitle];
@@ -1029,6 +1050,7 @@ NSString * const ALUNoteIconDidLoadNotification = @"ALUNoteIconDidLoadNotificati
 }
 
 - (void)setRadius:(double)radiusInMeters forListTitle:(NSString *)listTitle {
+    if (!_legacyIndexWritable || ![_lists containsObject:listTitle]) return;
     ALUPointAnnotation *annotation = [self annotationForTitle:listTitle];
     if (annotation.radius <= 0) return;
     [self setCoordinate:annotation.coordinate radius:radiusInMeters forListTitle:listTitle];
@@ -1056,27 +1078,22 @@ NSString * const ALUNoteIconDidLoadNotification = @"ALUNoteIconDidLoadNotificati
 }
 
 - (void)removeReminderForListTitle:(NSString *)listTitle {
-    NSString *formattedListTitle = listTitle;
-	
-	ALUPointAnnotation *annotation = [_geolocationReminders objectForKey:listTitle];
-	
-	if (annotation) {
-		[annotation remove];
-		
-		// Match the region by identifier. This used to stop whichever region happened to be
-		// first in the set, so deleting one note's reminder could cancel a different note's.
-		NSSet *regions = [self.locationManager monitoredRegions];
-		for (CLRegion *region in regions) {
-			if ([region.identifier isEqualToString:listTitle]) {
-				[self.locationManager stopMonitoringForRegion:region];
-			}
-		}
-	} else {
-		DLog(@"The annotation doesn't exist for the listTitle %@", listTitle);
-	}
-    
-    [_geolocationReminders removeObjectForKey:formattedListTitle];
-    [_geolocationExists setObject:@(NO) forKey:formattedListTitle];
+    if (!_legacyIndexWritable || !listTitle.length || ![_lists containsObject:listTitle]) return;
+    // The library can delete an unopened note. Remove its persisted coordinates
+    // and exact region even when that annotation has not been loaded in memory.
+    ALUPointAnnotation *annotation = _geolocationReminders[listTitle];
+    if (!annotation) {
+        annotation = [[ALUPointAnnotation alloc] init];
+        annotation.title = listTitle;
+    }
+    [annotation remove];
+
+    CLLocationManager *manager = self.locationManager;
+    for (CLRegion *region in [manager.monitoredRegions copy]) {
+        if ([region.identifier isEqualToString:listTitle]) [manager stopMonitoringForRegion:region];
+    }
+    [_geolocationReminders removeObjectForKey:listTitle];
+    [_geolocationExists setObject:@(NO) forKey:listTitle];
 }
 
 
@@ -1225,6 +1242,7 @@ NSString * const ALUNoteIconDidLoadNotification = @"ALUNoteIconDidLoadNotificati
 #pragma mark - Daily Bible passage link
 
 - (void)addDailyBibleLinksIfNeeded {
+    if (!_legacyIndexWritable) return;
     for (NSString *title in _lists) {
         if (!ALUIsDailyBibleNoteTitle(title)) continue;
         NSAttributedString *oldNote = [self attributedListWithTitle:title];
@@ -1250,7 +1268,7 @@ NSString * const ALUNoteIconDidLoadNotification = @"ALUNoteIconDidLoadNotificati
     if (ubiq) {
         DLog(@"iCloud access at %@", ubiq);
         // TODO: Load document...
-        [self loadIcloudDocument:[_lists firstObject]];
+        if (_lists.firstObject) [self loadIcloudDocument:_lists.firstObject];
         _iCloudIsAvailable = YES;
     } else {
         DLog(@"No iCloud access");

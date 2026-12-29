@@ -118,3 +118,38 @@ final class LegacyNotesTests: XCTestCase {
         }
     }
 }
+
+final class LegacyPreferencesBackupTests: XCTestCase {
+    func testMalformedIndexAndExactLegacyBytesRemainRecoverable() throws {
+        let rich = Data([0, 0x7f, 0xff, 0x01])
+        let domain: [String: Any] = [
+            LegacyImporter.indexKey: 41,
+            "Café 👨‍👩‍👧‍👦": "Exact Unicode: Cafe\u{301}\n東京",
+            "ALURichText::Café 👨‍👩‍👧‍👦": rich,
+            "Café 👨‍👩‍👧‍👦radiusInMetersK£y": 123.5,
+            "settings": ["enabled": true, "last": Date(timeIntervalSince1970: 42)]
+        ]
+        let data = try LegacyPreferencesBackup.encode(domain: domain, bundleIdentifier: "com.nathanfennel.A2Z")
+        XCTAssertTrue(data.starts(with: Data("bplist".utf8)))
+        let restored = try LegacyPreferencesBackup.decode(data, expectedBundleIdentifier: "com.nathanfennel.A2Z")
+        XCTAssertTrue(NSDictionary(dictionary: domain).isEqual(to: restored))
+        XCTAssertEqual(restored[LegacyImporter.indexKey] as? Int, 41)
+        XCTAssertEqual(restored["ALURichText::Café 👨‍👩‍👧‍👦"] as? Data, rich)
+        XCTAssertEqual((restored["Café 👨‍👩‍👧‍👦"] as? String)?.utf8.map { $0 },
+                       (domain["Café 👨‍👩‍👧‍👦"] as? String)?.utf8.map { $0 })
+    }
+
+    func testRejectsWrongApplicationVersionAndMalformedDomain() throws {
+        let valid = try LegacyPreferencesBackup.encode(domain: [:], bundleIdentifier: "com.nathanfennel.A2Z")
+        XCTAssertThrowsError(try LegacyPreferencesBackup.decode(valid, expectedBundleIdentifier: "another.app"))
+        XCTAssertThrowsError(try LegacyPreferencesBackup.encode(domain: [:], bundleIdentifier: ""))
+        let malformed = try PropertyListSerialization.data(fromPropertyList: [
+            "schemaVersion": 1, "sourceBundleIdentifier": "com.nathanfennel.A2Z", "localPreferences": ["not a dictionary"]
+        ], format: .binary, options: 0)
+        XCTAssertThrowsError(try LegacyPreferencesBackup.decode(malformed, expectedBundleIdentifier: "com.nathanfennel.A2Z"))
+        let wrongVersion = try PropertyListSerialization.data(fromPropertyList: [
+            "schemaVersion": 2, "sourceBundleIdentifier": "com.nathanfennel.A2Z", "localPreferences": [:]
+        ], format: .binary, options: 0)
+        XCTAssertThrowsError(try LegacyPreferencesBackup.decode(wrongVersion, expectedBundleIdentifier: "com.nathanfennel.A2Z"))
+    }
+}

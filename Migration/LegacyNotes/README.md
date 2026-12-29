@@ -43,3 +43,14 @@ migration, enumerate iCloud, overwrite the legacy store, or configure sync.
    Any later custom provider key goes in Keychain, with explicit opt-in and
    review of which note content would be sent. Core notes and import work
    without it.
+
+## Local preference recovery copy (January candidate)
+
+The release library offers an explicit, system file-exporter action for a
+binary property-list recovery copy of the application's own persistent
+preferences domain. It also offers this action if a malformed or overlapping
+legacy index is held. The copy preserves the exact original raw index,
+note/RTFD bytes and settings including saved reminder locations, but not
+separate Application Support attachment files, icon files or iCloud documents.
+The user chooses the saved location. No repair, import, cloud transfer, or
+automatic collection occurs. This is a recovery copy, not a complete migration.

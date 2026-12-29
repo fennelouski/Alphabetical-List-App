@@ -240,6 +240,7 @@
 		A02610080000000000000101 /* ALUPlaceReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Alphabetical List Utility/ALUPlaceReminders.swift"; sourceTree = SOURCE_ROOT; };
 		A02610080000000000000201 /* ALUNoteAttachments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Alphabetical List Utility/ALUNoteAttachments.swift"; sourceTree = SOURCE_ROOT; };
 		A02610080000000000000301 /* ALUPlaceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ALUPlaceDiscovery.swift; sourceTree = "<group>"; };
+		A26D12290000000000000001 /* ALULegacyStoragePolicy.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Alphabetical List Utility/ALULegacyStoragePolicy.h"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -304,6 +305,7 @@
 				A02610080000000000000101 /* ALUPlaceReminders.swift */,
 				A02610080000000000000001 /* ALUNoteDetails.swift */,
 				A26D12070000000000000001 /* LegacyNotes.swift */,
+				A26D12290000000000000001 /* ALULegacyStoragePolicy.h */,
 				803127941B77E80400033031 /* View Controllers */,
 				803127951B77E81900033031 /* Views */,
 				803127961B77E82300033031 /* Data */,

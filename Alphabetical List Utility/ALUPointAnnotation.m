@@ -56,9 +56,10 @@ static NSString * const addressStringKey        = @"addressStringK£y";
 
 - (void)getAddressForCoordinate {
     CLGeocoder *geocoder = [[CLGeocoder alloc] init];
-    
-    CLLocation *location = [[CLLocation alloc] initWithLatitude:self.coordinate.latitude
-                                                      longitude:self.coordinate.longitude];
+    NSString *requestedTitle = [self.title copy];
+    CLLocationCoordinate2D requestedCoordinate = self.coordinate;
+    CLLocation *location = [[CLLocation alloc] initWithLatitude:requestedCoordinate.latitude
+                                                      longitude:requestedCoordinate.longitude];
     
     if (self.coordinate.latitude == 0.0 &&
         self.coordinate.longitude == 0.0) {
@@ -83,8 +84,15 @@ static NSString * const addressStringKey        = @"addressStringK£y";
 										   stateAddress];
 				self.addressString = addressString;
 				
-				NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-				[defaults setObject:self.addressString forKey:[self addressStringKey]];
+                NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+                // An in-flight reverse geocode is not an edit. Do not write
+                // an address back for a deleted, renamed, or changed reminder.
+                if ([self.title isEqualToString:requestedTitle] &&
+                    [defaults doubleForKey:[self radiusKey]] > 0 &&
+                    [defaults doubleForKey:[self latitudeKey]] == requestedCoordinate.latitude &&
+                    [defaults doubleForKey:[self longitudeKey]] == requestedCoordinate.longitude) {
+                    [defaults setObject:self.addressString forKey:[self addressStringKey]];
+                }
 			}
         }
     }];

@@ -170,3 +170,42 @@ public struct NotesArchive: Codable, Equatable {
         try fm.linkItem(at: staging, to: destination)
     }
 }
+
+// A recovery copy, distinct from the normalized migration archive. It preserves
+// the app's complete local preference domain even when its note index is not
+// decodable, without enumerating global defaults or any external container.
+// The caller supplies the domain; this codec never reads live data.
+public enum LegacyPreferencesBackup {
+    public static let schemaVersion = 1
+
+    public enum BackupError: Error, Equatable {
+        case wrongSchema, wrongApplication, malformedDomain
+    }
+
+    public static func encode(domain: [String: Any], bundleIdentifier: String) throws -> Data {
+        guard !bundleIdentifier.isEmpty else { throw BackupError.wrongApplication }
+        let wrapper: [String: Any] = [
+            "schemaVersion": schemaVersion,
+            "sourceBundleIdentifier": bundleIdentifier,
+            "localPreferences": domain
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: wrapper, format: .binary, options: 0)
+        // Do not hand a recovery file to the user if the codec changed the data.
+        let restored = try decode(data, expectedBundleIdentifier: bundleIdentifier)
+        guard NSDictionary(dictionary: domain).isEqual(to: restored) else { throw BackupError.malformedDomain }
+        return data
+    }
+
+    public static func decode(_ data: Data, expectedBundleIdentifier: String) throws -> [String: Any] {
+        let decoded = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+        guard let wrapper = decoded as? [String: Any], wrapper["schemaVersion"] as? Int == schemaVersion else {
+            throw BackupError.wrongSchema
+        }
+        guard !expectedBundleIdentifier.isEmpty,
+              wrapper["sourceBundleIdentifier"] as? String == expectedBundleIdentifier else {
+            throw BackupError.wrongApplication
+        }
+        guard let domain = wrapper["localPreferences"] as? [String: Any] else { throw BackupError.malformedDomain }
+        return domain
+    }
+}

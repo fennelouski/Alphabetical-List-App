@@ -962,8 +962,8 @@ static CGFloat const borderWidth = 10.0f;
 - (void)listAlreadyExistsWarning:(NSString *)warningMessage {
 	DLog(@"- (void)listAlreadyExistsWarning:(NSString *)warningMessage: %@", warningMessage);
 	
-	UIAlertController *warningController = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"%@ \"%@\"", NSLocalizedString(@"Note already exists with the title", nil), warningMessage]
-																			   message:NSLocalizedString(@"Each note title needs to be unique.", nil)
+	UIAlertController *warningController = [UIAlertController alertControllerWithTitle:NSLocalizedString(@"This title is unavailable", nil)
+																			   message:NSLocalizedString(@"Choose a different title to protect existing notes and settings.", nil)
 																		preferredStyle:UIAlertControllerStyleAlert];
 	UIAlertAction *okAction = [UIAlertAction actionWithTitle:NSLocalizedString(@"OK", nil)
 													   style:UIAlertActionStyleDefault
